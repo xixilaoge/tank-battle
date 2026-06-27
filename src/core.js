@@ -78,6 +78,30 @@ export function applyProgression(player, progression) {
   return player;
 }
 
+export function createPowerUp(map, random = Math.random) {
+  const emptyTiles = [];
+  for (let row = 1; row < map.length - 1; row += 1) {
+    for (let col = 1; col < map[row].length - 1; col += 1) {
+      if (map[row][col] === "empty") emptyTiles.push({ row, col });
+    }
+  }
+  if (!emptyTiles.length) return null;
+  const tile = emptyTiles[Math.floor(random() * emptyTiles.length)];
+  return {
+    type: random() < .5 ? "bomb" : "rapid",
+    x: tile.col * TILE + 4,
+    y: tile.row * TILE + 4,
+    w: 24,
+    h: 24,
+    life: 10,
+  };
+}
+
+export function applyPowerUp(player, type) {
+  if (type === "rapid") player.rapidFire = 8;
+  return { bomb: type === "bomb" };
+}
+
 export function getLevelConfig(number) {
   const level = Math.max(1, Math.min(10, number));
   return {

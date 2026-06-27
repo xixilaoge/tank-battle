@@ -2,6 +2,7 @@ import {
   TILE, MAP_COLS, MAP_ROWS, WORLD_W, WORLD_H,
   rectsOverlap, damageTank, hitTile, getWinner, createLevel, createArena,
   UPGRADES, createProgression, getLevelReward, getUpgradeCost, buyUpgrade, applyProgression,
+  createPowerUp, applyPowerUp,
 } from "./core.js";
 import { createAudioEngine } from "./audio.js";
 
@@ -30,13 +31,14 @@ function tank(id, x, y, color, controls, enemy = false) {
   return {
     id, x, y, w: 26, h: 26, color, controls, enemy, dir: "up",
     speed: enemy ? 78 : 130, cooldown: 0, lives: enemy ? 1 : 3,
-    shield: 0, alive: true, score: 0, respawn: 0, aiTimer: 0,
+    shield: 0, rapidFire: 0, alive: true, score: 0, respawn: 0, aiTimer: 0,
   };
 }
 
 function start(mode) {
   state = {
     mode, level: 1, map: [], players: [], enemies: [], bullets: [], particles: [],
+    powerUps: [], powerUpTimer: 4 + Math.random() * 3,
     remaining: 0, totalEnemies: 0, spawnTimer: 0, paused: false, over: false,
     shopping: false, progression: createProgression(),
   };
@@ -56,6 +58,7 @@ function setupCampaign() {
   state.levelConfig = data;
   state.enemies = [];
   state.bullets = [];
+  state.powerUps = [];
   state.particles = [];
   state.baseDestroyed = false;
   state.players = [applyProgression(tank(1, TILE * 9, WORLD_H - TILE * 2.1, "#ffb000", { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", fire: "KeyF" }), state.progression)];
@@ -71,6 +74,7 @@ function setupVersus() {
   state.map = createArena();
   state.enemies = [];
   state.bullets = [];
+  state.powerUps = [];
   state.players = [
     tank(1, TILE * 2, WORLD_H - TILE * 2, "#ffb000", { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", fire: "KeyF" }),
     tank(2, WORLD_W - TILE * 3, TILE * 2, "#39d5ff", { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", fire: "Slash" }),
@@ -105,10 +109,14 @@ function shoot(t) {
   const d = DIR[t.dir];
   state.bullets.push({
     x: t.x + t.w / 2 - 3 + d.x * 16, y: t.y + t.h / 2 - 3 + d.y * 16,
-    w: 6, h: 6, vx: d.x * 330, vy: d.y * 330, owner: t, enemy: t.enemy,
+    w: t.rapidFire > 0 ? 9 : 6, h: t.rapidFire > 0 ? 9 : 6,
+    vx: d.x * (t.rapidFire > 0 ? 460 : 330), vy: d.y * (t.rapidFire > 0 ? 460 : 330),
+    owner: t, enemy: t.enemy, boosted: t.rapidFire > 0,
   });
   audio.playEvent(t.enemy ? "enemyShoot" : "playerShoot");
-  t.cooldown = t.enemy ? state.levelConfig?.fireInterval ?? .8 : t.fireInterval ?? .36;
+  t.cooldown = t.enemy
+    ? state.levelConfig?.fireInterval ?? .8
+    : (t.rapidFire > 0 ? .16 : t.fireInterval ?? .36);
 }
 
 function playerInput(t, dt) {
@@ -198,6 +206,42 @@ function spawnEnemy() {
   if (canMove(e, e.x, e.y)) state.enemies.push(e);
 }
 
+function collectPowerUp(player, powerUp) {
+  const { bomb } = applyPowerUp(player, powerUp.type);
+  explode(powerUp.x + 12, powerUp.y + 12, powerUp.type === "bomb" ? "#ff593d" : "#55e9ff");
+  audio.playEvent("tankHit");
+  if (!bomb) return;
+  if (state.mode === "versus") {
+    const target = state.players.find(other => other !== player && other.alive);
+    if (target) strikeTank(target, { owner: player });
+  } else {
+    state.enemies.filter(enemy => enemy.alive).forEach(enemy => {
+      enemy.lives = 0;
+      enemy.alive = false;
+      explode(enemy.x + 13, enemy.y + 13, enemy.color);
+    });
+    if (state.enemies.length) audio.playEvent("tankDestroyed");
+  }
+}
+
+function updatePowerUps(dt) {
+  state.powerUpTimer -= dt;
+  if (state.powerUpTimer <= 0 && state.powerUps.length === 0) {
+    const powerUp = createPowerUp(state.map);
+    if (powerUp) state.powerUps.push(powerUp);
+    state.powerUpTimer = 7 + Math.random() * 6;
+  }
+  for (const powerUp of state.powerUps) {
+    powerUp.life -= dt;
+    const player = state.players.find(candidate => candidate.alive && rectsOverlap(candidate, powerUp));
+    if (player) {
+      collectPowerUp(player, powerUp);
+      powerUp.collected = true;
+    }
+  }
+  state.powerUps = state.powerUps.filter(powerUp => powerUp.life > 0 && !powerUp.collected);
+}
+
 function finish(title, text, outcome = "defeat") {
   state.over = true;
   audio.stopMusic();
@@ -247,7 +291,10 @@ function closeShop() {
 
 function update(dt) {
   if (!state.mode || state.paused || state.over || state.shopping) return;
-  [...state.players, ...state.enemies].forEach(t => { t.cooldown = Math.max(0, t.cooldown - dt); });
+  [...state.players, ...state.enemies].forEach(t => {
+    t.cooldown = Math.max(0, t.cooldown - dt);
+    t.rapidFire = Math.max(0, t.rapidFire - dt);
+  });
   state.players.forEach(p => {
     if (p.alive) playerInput(p, dt);
     else if (p.lives > 0 || state.mode === "versus") {
@@ -264,6 +311,7 @@ function update(dt) {
     state.enemies.filter(e => e.alive).forEach(e => updateEnemy(e, dt));
   }
   updateBullets(dt);
+  updatePowerUps(dt);
   const before = state.enemies.length;
   state.enemies = state.enemies.filter(e => e.alive);
   state.remaining -= before - state.enemies.length;
@@ -289,9 +337,14 @@ function update(dt) {
 function updateUI() {
   const [p1, p2] = state.players;
   if (!p1) return;
-  ui.p1.textContent = state.mode === "versus" ? `得分 ${p1.score}` : `生命 ${Math.max(0, p1.lives)} · 护盾 ${p1.shield}`;
+  const boostText = player => player.rapidFire > 0 ? ` · 强弹 ${Math.ceil(player.rapidFire)}s` : "";
+  ui.p1.textContent = state.mode === "versus"
+    ? `得分 ${p1.score}${boostText(p1)}`
+    : `生命 ${Math.max(0, p1.lives)} · 护盾 ${p1.shield}${boostText(p1)}`;
   ui.p2.textContent = p2
-    ? (state.mode === "versus" ? `得分 ${p2.score}` : `生命 ${Math.max(0, p2.lives)} · 护盾 ${p2.shield}`)
+    ? (state.mode === "versus"
+      ? `得分 ${p2.score}${boostText(p2)}`
+      : `生命 ${Math.max(0, p2.lives)} · 护盾 ${p2.shield}${boostText(p2)}`)
     : "本局未参战";
   if (state.mode === "versus") {
     ui.mission.textContent = `${p1.score}　—　${p2.score}`;
@@ -341,10 +394,32 @@ function drawTank(t) {
   ctx.restore();
 }
 
+function drawPowerUp(powerUp) {
+  const pulse = 1 + Math.sin(performance.now() / 140) * .08;
+  ctx.save();
+  ctx.translate(powerUp.x + 12, powerUp.y + 12);
+  ctx.scale(pulse, pulse);
+  ctx.fillStyle = powerUp.type === "bomb" ? "#ff563f" : "#32d9ff";
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = 12;
+  ctx.fillRect(-12, -12, 24, 24);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#111";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 16px monospace";
+  ctx.fillText(powerUp.type === "bomb" ? "💣" : "⚡", 0, 1);
+  ctx.restore();
+}
+
 function render() {
   if (!state.map) { ctx.fillStyle = "#111"; ctx.fillRect(0, 0, WORLD_W, WORLD_H); return; }
   drawMap();
-  state.bullets.forEach(b => { ctx.fillStyle = b.enemy ? "#ff5a36" : "#fff4b2"; ctx.fillRect(b.x, b.y, b.w, b.h); });
+  state.powerUps.forEach(drawPowerUp);
+  state.bullets.forEach(b => {
+    ctx.fillStyle = b.enemy ? "#ff5a36" : (b.boosted ? "#4de7ff" : "#fff4b2");
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+  });
   [...state.players, ...state.enemies].forEach(drawTank);
   state.particles.forEach(p => { ctx.globalAlpha = Math.min(1, p.life * 4); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 4, 4); });
   ctx.globalAlpha = 1;
