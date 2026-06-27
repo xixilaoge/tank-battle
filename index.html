@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>钢铁双雄 · 坦克大战</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">LOCAL CO-OP / VERSUS</p>
+        <h1>钢铁双雄</h1>
+      </div>
+      <div class="status">
+        <span id="modeLabel">等待部署</span>
+        <span id="levelLabel">—</span>
+        <button id="audioBtn" class="audio-btn" type="button" aria-pressed="true" title="开启或关闭声音">声音：开</button>
+      </div>
+    </header>
+
+    <section class="game-shell">
+      <canvas id="game" width="832" height="640" aria-label="坦克大战游戏区域"></canvas>
+      <div id="overlay" class="overlay">
+        <div class="panel">
+          <p class="kicker">双人坦克大战</p>
+          <h2 id="overlayTitle">选择作战模式</h2>
+          <p id="overlayText">单人或双人守住基地、肃清十个区域，也可以展开同屏 1 对 1 对决。</p>
+          <div class="actions">
+            <button id="singleBtn">单人闯关</button>
+            <button id="campaignBtn">合作闯关</button>
+            <button id="versusBtn" class="secondary">双人 PK</button>
+          </div>
+          <p class="hint">Enter 暂停 · R 重新开始 · Esc 返回菜单</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard">
+      <article class="player-card p1">
+        <div><span class="dot"></span><strong>玩家一</strong></div>
+        <p>移动 W A S D　开火 F</p>
+        <span id="p1Stat">生命 3</span>
+      </article>
+      <article class="mission">
+        <span id="missionText">选择模式开始作战</span>
+        <div class="bar"><i id="progress"></i></div>
+      </article>
+      <article class="player-card p2">
+        <div><span class="dot"></span><strong>玩家二</strong></div>
+        <p>移动方向键　开火 /</p>
+        <span id="p2Stat">生命 3</span>
+      </article>
+    </section>
+  </main>
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>
