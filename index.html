@@ -16,6 +16,7 @@
       <div class="status">
         <span id="modeLabel">等待部署</span>
         <span id="levelLabel">—</span>
+        <span id="coinLabel" class="coin-label">金币 0</span>
         <button id="audioBtn" class="audio-btn" type="button" aria-pressed="true" title="开启或关闭声音">声音：开</button>
       </div>
     </header>
@@ -27,10 +28,21 @@
           <p class="kicker">双人坦克大战</p>
           <h2 id="overlayTitle">选择作战模式</h2>
           <p id="overlayText">单人或双人守住基地、肃清十个区域，也可以展开同屏 1 对 1 对决。</p>
-          <div class="actions">
+          <div id="modeActions" class="actions">
             <button id="singleBtn">单人闯关</button>
             <button id="campaignBtn">合作闯关</button>
             <button id="versusBtn" class="secondary">双人 PK</button>
+          </div>
+          <div id="shop" class="shop hidden">
+            <div class="shop-balance">可用金币 <strong id="shopCoins">0</strong></div>
+            <div class="shop-grid">
+              <button class="shop-item" data-upgrade="life"></button>
+              <button class="shop-item" data-upgrade="speed"></button>
+              <button class="shop-item" data-upgrade="fire"></button>
+              <button class="shop-item" data-upgrade="shield"></button>
+            </div>
+            <p id="shopMessage" class="shop-message">选择装备，为下一关做好准备。</p>
+            <button id="nextLevelBtn">进入下一关</button>
           </div>
           <p class="hint">Enter 暂停 · R 重新开始 · Esc 返回菜单</p>
         </div>

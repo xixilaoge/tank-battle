@@ -11,6 +11,10 @@ import {
   createLevel,
   getLevelConfig,
   getPlayerCount,
+  createProgression,
+  getLevelReward,
+  buyUpgrade,
+  applyProgression,
 } from "../src/core.js";
 
 test("rectsOverlap detects collision and separation", () => {
@@ -86,4 +90,53 @@ test("all levels keep player and enemy spawn zones clear", () => {
       assert.equal(map[18][col], "empty");
     }
   }
+});
+
+test("clearing later levels awards more coins", () => {
+  assert.equal(getLevelReward(1), 150);
+  assert.equal(getLevelReward(5), 250);
+  assert.equal(getLevelReward(10), 375);
+});
+
+test("upgrades spend coins, increase levels, and respect their caps", () => {
+  const progression = createProgression();
+  progression.coins = 1000;
+
+  assert.deepEqual(buyUpgrade(progression, "life"), { ok: true, cost: 150 });
+  assert.equal(progression.coins, 850);
+  assert.equal(progression.maxLives, 4);
+
+  assert.deepEqual(buyUpgrade(progression, "speed"), { ok: true, cost: 120 });
+  assert.equal(progression.speedLevel, 1);
+
+  progression.speedLevel = 3;
+  assert.deepEqual(buyUpgrade(progression, "speed"), { ok: false, reason: "maxed" });
+});
+
+test("upgrades cannot be purchased without enough coins", () => {
+  const progression = createProgression();
+  progression.coins = 119;
+  assert.deepEqual(buyUpgrade(progression, "speed"), { ok: false, reason: "coins", cost: 120 });
+  assert.equal(progression.coins, 119);
+  assert.equal(progression.speedLevel, 0);
+});
+
+test("progression applies purchased life, speed, firepower, and shield upgrades", () => {
+  const progression = {
+    coins: 0,
+    maxLives: 5,
+    speedLevel: 2,
+    fireLevel: 3,
+    shieldLevel: 1,
+  };
+  const player = { lives: 3, speed: 130, fireInterval: 0.36, shield: 0 };
+
+  applyProgression(player, progression);
+
+  assert.deepEqual(player, {
+    lives: 5,
+    speed: 154,
+    fireInterval: 0.24,
+    shield: 1,
+  });
 });

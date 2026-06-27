@@ -8,6 +8,7 @@ h1 { font-size:clamp(28px,5vw,52px); line-height:.9; margin:0; letter-spacing:.0
 .eyebrow,.kicker { margin:0 0 7px; color:#8d928f; letter-spacing:.28em; font-size:11px; }
 .status { display:flex; gap:10px; }
 .status span { border:1px solid #454a49; padding:8px 12px; font:700 12px monospace; letter-spacing:.08em; }
+.status .coin-label { color:#ffd45c; border-color:#755d27; }
 .status .audio-btn { padding:8px 12px; border:1px solid #454a49; background:#171a19; color:#ffb000; box-shadow:none; font:700 12px monospace; }
 .game-shell { position:relative; width:min(100%,832px); margin:auto; border:5px solid #272b2b; box-shadow:0 0 0 1px #545957,0 18px 60px #000; background:#111; }
 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
@@ -17,10 +18,21 @@ canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
 .panel h2 { margin:4px 0 12px; font-size:32px; color:var(--amber); }
 .panel p { line-height:1.7; color:#adb1ac; }
 .actions { display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin:22px 0; }
+.hidden { display:none !important; }
 button { border:0; padding:13px 24px; background:var(--amber); color:#17120a; font-weight:900; cursor:pointer; font-size:15px; box-shadow:0 4px 0 #754500; }
 button:hover { filter:brightness(1.15); transform:translateY(-1px); }
 button.secondary { background:#3b4140; color:#fff; box-shadow:0 4px 0 #151817; }
 .hint { font:11px monospace; }
+.shop { margin-top:20px; }
+.shop-balance { margin-bottom:14px; color:#c9ccc8; font:700 13px monospace; }
+.shop-balance strong { color:#ffd45c; font-size:18px; }
+.shop-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+.shop-item { min-height:70px; padding:10px; text-align:left; background:#252b29; color:#eee8d9; box-shadow:0 3px 0 #0a0c0b; border:1px solid #454c49; }
+.shop-item span,.shop-item small { display:block; }
+.shop-item span { color:var(--amber); margin-bottom:5px; }
+.shop-item small { color:#a2a8a4; font:11px monospace; }
+.shop-item:disabled { cursor:not-allowed; filter:grayscale(.7); opacity:.55; transform:none; }
+.shop-message { min-height:22px; margin:0 0 14px !important; color:#d5bd79 !important; font:12px monospace; }
 .dashboard { display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:12px; margin:18px auto 0; }
 .dashboard article { border:1px solid #303534; background:#101312; padding:13px 17px; min-height:79px; }
 .player-card div { display:flex; gap:8px; align-items:center; }

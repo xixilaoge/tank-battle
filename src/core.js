@@ -36,6 +36,48 @@ export function getPlayerCount(mode) {
   return mode === "single" ? 1 : 2;
 }
 
+export const UPGRADES = {
+  life: { label: "生命强化", baseCost: 150, stepCost: 100, field: "maxLives", cap: 6 },
+  speed: { label: "履带引擎", baseCost: 120, stepCost: 100, field: "speedLevel", cap: 3 },
+  fire: { label: "速射炮管", baseCost: 140, stepCost: 120, field: "fireLevel", cap: 3 },
+  shield: { label: "能量护盾", baseCost: 180, stepCost: 140, field: "shieldLevel", cap: 2 },
+};
+
+export function createProgression() {
+  return { coins: 0, maxLives: 3, speedLevel: 0, fireLevel: 0, shieldLevel: 0 };
+}
+
+export function getLevelReward(level) {
+  return 125 + Math.max(1, Math.min(10, level)) * 25;
+}
+
+export function getUpgradeCost(progression, type) {
+  const upgrade = UPGRADES[type];
+  if (!upgrade) return null;
+  const current = progression[upgrade.field];
+  const purchased = type === "life" ? current - 3 : current;
+  return upgrade.baseCost + Math.max(0, purchased) * upgrade.stepCost;
+}
+
+export function buyUpgrade(progression, type) {
+  const upgrade = UPGRADES[type];
+  if (!upgrade) return { ok: false, reason: "unknown" };
+  if (progression[upgrade.field] >= upgrade.cap) return { ok: false, reason: "maxed" };
+  const cost = getUpgradeCost(progression, type);
+  if (progression.coins < cost) return { ok: false, reason: "coins", cost };
+  progression.coins -= cost;
+  progression[upgrade.field] += 1;
+  return { ok: true, cost };
+}
+
+export function applyProgression(player, progression) {
+  player.lives = progression.maxLives;
+  player.speed = 130 + progression.speedLevel * 12;
+  player.fireInterval = Number((.36 - progression.fireLevel * .04).toFixed(2));
+  player.shield = progression.shieldLevel;
+  return player;
+}
+
 export function getLevelConfig(number) {
   const level = Math.max(1, Math.min(10, number));
   return {

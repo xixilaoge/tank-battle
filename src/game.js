@@ -1,6 +1,7 @@
 import {
   TILE, MAP_COLS, MAP_ROWS, WORLD_W, WORLD_H,
   rectsOverlap, damageTank, hitTile, getWinner, createLevel, createArena,
+  UPGRADES, createProgression, getLevelReward, getUpgradeCost, buyUpgrade, applyProgression,
 } from "./core.js";
 import { createAudioEngine } from "./audio.js";
 
@@ -11,7 +12,9 @@ const ui = {
   text: document.querySelector("#overlayText"), mode: document.querySelector("#modeLabel"),
   level: document.querySelector("#levelLabel"), p1: document.querySelector("#p1Stat"),
   p2: document.querySelector("#p2Stat"), mission: document.querySelector("#missionText"),
-  progress: document.querySelector("#progress"),
+  progress: document.querySelector("#progress"), coins: document.querySelector("#coinLabel"),
+  modeActions: document.querySelector("#modeActions"), shop: document.querySelector("#shop"),
+  shopCoins: document.querySelector("#shopCoins"), shopMessage: document.querySelector("#shopMessage"),
 };
 const keys = new Set();
 const audio = createAudioEngine();
@@ -21,6 +24,7 @@ const DIR = {
 };
 let state = { mode: null, paused: false, over: false };
 let lastTime = 0;
+const isCampaignMode = () => state.mode === "single" || state.mode === "campaign";
 
 function tank(id, x, y, color, controls, enemy = false) {
   return {
@@ -34,8 +38,11 @@ function start(mode) {
   state = {
     mode, level: 1, map: [], players: [], enemies: [], bullets: [], particles: [],
     remaining: 0, totalEnemies: 0, spawnTimer: 0, paused: false, over: false,
+    shopping: false, progression: createProgression(),
   };
   ui.overlay.classList.add("hidden");
+  ui.modeActions.classList.remove("hidden");
+  ui.shop.classList.add("hidden");
   audio.unlock();
   audio.startMusic();
   mode === "versus" ? setupVersus() : setupCampaign();
@@ -49,12 +56,15 @@ function setupCampaign() {
   state.levelConfig = data;
   state.enemies = [];
   state.bullets = [];
-  state.players = [tank(1, TILE * 9, WORLD_H - TILE * 2.1, "#ffb000", { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", fire: "KeyF" })];
+  state.particles = [];
+  state.baseDestroyed = false;
+  state.players = [applyProgression(tank(1, TILE * 9, WORLD_H - TILE * 2.1, "#ffb000", { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", fire: "KeyF" }), state.progression)];
   if (state.mode === "campaign") {
-    state.players.push(tank(2, TILE * 16, WORLD_H - TILE * 2.1, "#39d5ff", { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", fire: "Slash" }));
+    state.players.push(applyProgression(tank(2, TILE * 16, WORLD_H - TILE * 2.1, "#39d5ff", { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", fire: "Slash" }), state.progression));
   }
   ui.mode.textContent = state.mode === "single" ? "单人闯关" : "合作闯关";
   ui.level.textContent = `第 ${state.level} / 10 关`;
+  ui.coins.textContent = `金币 ${state.progression.coins}`;
 }
 
 function setupVersus() {
@@ -98,7 +108,7 @@ function shoot(t) {
     w: 6, h: 6, vx: d.x * 330, vy: d.y * 330, owner: t, enemy: t.enemy,
   });
   audio.playEvent(t.enemy ? "enemyShoot" : "playerShoot");
-  t.cooldown = t.enemy ? state.levelConfig?.fireInterval ?? .8 : .36;
+  t.cooldown = t.enemy ? state.levelConfig?.fireInterval ?? .8 : t.fireInterval ?? .36;
 }
 
 function playerInput(t, dt) {
@@ -197,8 +207,46 @@ function finish(title, text, outcome = "defeat") {
   ui.overlay.classList.remove("hidden");
 }
 
+function refreshShop() {
+  ui.shopCoins.textContent = state.progression.coins;
+  ui.coins.textContent = `金币 ${state.progression.coins}`;
+  document.querySelectorAll("[data-upgrade]").forEach(button => {
+    const type = button.dataset.upgrade;
+    const upgrade = UPGRADES[type];
+    const level = type === "life" ? state.progression.maxLives - 3 : state.progression[upgrade.field];
+    const maxLevel = type === "life" ? upgrade.cap - 3 : upgrade.cap;
+    const maxed = state.progression[upgrade.field] >= upgrade.cap;
+    const cost = getUpgradeCost(state.progression, type);
+    button.innerHTML = `<span>${upgrade.label}</span><small>${type === "life" ? `生命上限 ${state.progression.maxLives}` : `等级 ${level}/${maxLevel}`} · ${maxed ? "已满级" : `${cost} 金币`}</small>`;
+    button.disabled = maxed || state.progression.coins < cost;
+  });
+}
+
+function openShop(clearedLevel) {
+  const reward = getLevelReward(clearedLevel);
+  state.progression.coins += reward;
+  state.shopping = true;
+  state.paused = true;
+  ui.title.textContent = `第 ${clearedLevel} 关完成`;
+  ui.text.textContent = `获得 ${reward} 金币。购买强化后继续进军。`;
+  ui.modeActions.classList.add("hidden");
+  ui.shop.classList.remove("hidden");
+  ui.shopMessage.textContent = "所有强化会同时作用于参战玩家。";
+  ui.overlay.classList.remove("hidden");
+  refreshShop();
+}
+
+function closeShop() {
+  state.level += 1;
+  state.shopping = false;
+  state.paused = false;
+  ui.shop.classList.add("hidden");
+  ui.overlay.classList.add("hidden");
+  setupCampaign();
+}
+
 function update(dt) {
-  if (!state.mode || state.paused || state.over) return;
+  if (!state.mode || state.paused || state.over || state.shopping) return;
   [...state.players, ...state.enemies].forEach(t => { t.cooldown = Math.max(0, t.cooldown - dt); });
   state.players.forEach(p => {
     if (p.alive) playerInput(p, dt);
@@ -207,7 +255,7 @@ function update(dt) {
       if (p.respawn <= 0) respawnPlayer(p);
     }
   });
-  if (state.mode === "campaign") {
+  if (isCampaignMode()) {
     state.spawnTimer -= dt;
     const alreadyDefeated = state.totalEnemies - state.remaining;
     if (state.spawnTimer <= 0 && state.enemies.length < state.levelConfig.maxActive && alreadyDefeated + state.enemies.length < state.totalEnemies) {
@@ -222,11 +270,14 @@ function update(dt) {
   state.particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; });
   state.particles = state.particles.filter(p => p.life > 0);
 
-  if (state.mode === "campaign") {
+  if (isCampaignMode()) {
     if (state.baseDestroyed || state.players.every(p => !p.alive && p.lives <= 0)) finish("任务失败", "基地已失守。按 R 重新挑战本关，或选择其他模式。", "defeat");
     else if (state.remaining <= 0 && state.enemies.length === 0) {
-      if (state.level === 10) finish("全线胜利", "十个区域全部肃清，双人远征完成！", "victory");
-      else { state.level += 1; setupCampaign(); }
+      if (state.level === 10) {
+        const reward = getLevelReward(state.level);
+        state.progression.coins += reward;
+        finish("全线胜利", `十个区域全部肃清！最终获得 ${reward} 金币，累计 ${state.progression.coins} 金币。`, "victory");
+      } else openShop(state.level);
     }
   } else {
     const winner = getWinner(state.players, 5);
@@ -246,7 +297,7 @@ function updateUI() {
     ui.mission.textContent = `${p1.score}　—　${p2.score}`;
     ui.progress.style.width = `${Math.max(p1.score, p2.score) * 20}%`;
   } else {
-    ui.mission.textContent = `敌军剩余 ${Math.max(0, state.remaining)} · 守住鹰徽基地`;
+    ui.mission.textContent = `敌军剩余 ${Math.max(0, state.remaining)} · 金币 ${state.progression.coins}`;
     ui.progress.style.width = `${(1 - state.remaining / state.totalEnemies) * 100}%`;
   }
 }
@@ -315,12 +366,25 @@ function showMenu() {
   ui.title.textContent = "选择作战模式";
   ui.text.textContent = "单人或双人守住基地、肃清十个区域，也可以展开同屏 1 对 1 对决。";
   ui.overlay.classList.remove("hidden");
+  ui.modeActions.classList.remove("hidden");
+  ui.shop.classList.add("hidden");
   ui.mode.textContent = "等待部署"; ui.level.textContent = "—";
+  ui.coins.textContent = "金币 0";
 }
 
 document.querySelector("#campaignBtn").addEventListener("click", () => start("campaign"));
 document.querySelector("#singleBtn").addEventListener("click", () => start("single"));
 document.querySelector("#versusBtn").addEventListener("click", () => start("versus"));
+document.querySelectorAll("[data-upgrade]").forEach(button => {
+  button.addEventListener("click", () => {
+    const result = buyUpgrade(state.progression, button.dataset.upgrade);
+    ui.shopMessage.textContent = result.ok
+      ? `升级成功，花费 ${result.cost} 金币。`
+      : result.reason === "maxed" ? "这项强化已经满级。" : "金币不足。";
+    refreshShop();
+  });
+});
+document.querySelector("#nextLevelBtn").addEventListener("click", closeShop);
 document.querySelector("#audioBtn").addEventListener("click", event => {
   const enabled = audio.toggle();
   if (enabled && state.mode && !state.over) audio.startMusic();
