@@ -11,6 +11,8 @@ import {
   createLevel,
   getLevelConfig,
   getPlayerCount,
+  createPowerUp,
+  applyPowerUp,
 } from "../src/core.js";
 
 test("rectsOverlap detects collision and separation", () => {
@@ -86,4 +88,33 @@ test("all levels keep player and enemy spawn zones clear", () => {
       assert.equal(map[18][col], "empty");
     }
   }
+});
+
+test("power-ups spawn only on playable empty tiles", () => {
+  const map = Array.from({ length: 4 }, () => Array(5).fill("steel"));
+  map[1][2] = "empty";
+  map[2][3] = "empty";
+
+  const bomb = createPowerUp(map, () => 0);
+  assert.deepEqual(bomb, {
+    type: "bomb",
+    x: 2 * TILE + 4,
+    y: 1 * TILE + 4,
+    w: 24,
+    h: 24,
+    life: 10,
+  });
+
+  const boost = createPowerUp(map, () => 0.99);
+  assert.equal(boost.type, "rapid");
+  assert.equal(map[Math.floor(boost.y / TILE)][Math.floor(boost.x / TILE)], "empty");
+});
+
+test("power-ups expose explicit bomb and timed rapid-fire effects", () => {
+  const player = { rapidFire: 0 };
+  assert.deepEqual(applyPowerUp(player, "bomb"), { bomb: true });
+  assert.equal(player.rapidFire, 0);
+
+  assert.deepEqual(applyPowerUp(player, "rapid"), { bomb: false });
+  assert.equal(player.rapidFire, 8);
 });
